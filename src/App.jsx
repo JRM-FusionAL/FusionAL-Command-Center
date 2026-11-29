@@ -3,7 +3,7 @@ import {
   LineChart, Line, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, Legend
 } from "recharts";
-import { sendManagementCommand } from "./management.mjs";
+import { managementOrigin, sendManagementCommand } from "./management.mjs";
 
 // Browser-side telemetry is disabled: secret keys belong on a trusted server.
 
@@ -21,7 +21,6 @@ const SERVICES = [
 // Christopher-AI llama.cpp runs on T3610 — configurable endpoint
 const DEFAULT_CHRISTOPHER_ENDPOINT = "https://christopher.fusional.dev";
 // Management API runs on T3610 — handles start/stop of all services
-const DEFAULT_MGMT_API = "http://127.0.0.1:8099";
 
 // ─── STYLES ────────────────────────────────────────────────────────────────
 const COLORS = {
@@ -819,7 +818,6 @@ export default function App() {
     { id: "boot-1", type: "info", message: "Command Center initializing health checks…", timestamp: "just now" }
   ]);
   const [metricsHistory, setMetricsHistory] = useState([]);
-  const [mgmtApi, setMgmtApi] = useState(DEFAULT_MGMT_API);
   const [mgmtToken, setMgmtToken] = useState("");
   const [actionInFlight, setActionInFlight] = useState({});
   const pollRef = useRef(null);
@@ -887,14 +885,14 @@ export default function App() {
   const controlService = useCallback(async (key, action) => {
     setActionInFlight(p => ({ ...p, [key]: action === "start" ? "starting" : "stopping" }));
     try {
-      await sendManagementCommand(mgmtApi, mgmtToken, key, action);
+      await sendManagementCommand(managementOrigin, mgmtToken, key, action);
     } catch (error) {
       pushAlert("error", `Service control failed: ${error.message}`);
     } finally {
       setActionInFlight(p => ({ ...p, [key]: null }));
       runHealthChecks();
     }
-  }, [mgmtApi, mgmtToken, runHealthChecks, pushAlert]);
+  }, [mgmtToken, runHealthChecks, pushAlert]);
 
   useEffect(() => {
     const timer = setTimeout(runHealthChecks, 0);
@@ -920,8 +918,8 @@ export default function App() {
               <span>Mgmt API:</span>
               <input
                 className="mgmt-api-input"
-                value={mgmtApi}
-                onChange={e => setMgmtApi(e.target.value)}
+                value={managementOrigin}
+                readOnly
                 placeholder="http://127.0.0.1:8099"
               />
               <input type="password" aria-label="Management token" autoComplete="off"

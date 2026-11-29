@@ -107,27 +107,49 @@ test('prototype names and extra path segments are never executable', async t => 
 });
 
 test('browser client sends authenticated requests to the actual fixture server', async t => {
-  const { sendManagementCommand } = await import('../src/management.mjs');
+  const { managementClient } = await import('../src/management.mjs');
   const f = await fixture(t);
+  const sendManagementCommand = managementClient(f.base);
   const response = await sendManagementCommand(f.base, token, 'fixture', 'start');
   assert.equal(response.output, 'fixture-only');
   assert.deepEqual(f.calls, ['fixture-start']);
 });
 
 test('browser client reports HTTP rejection without claiming control success', async t => {
-  const { sendManagementCommand } = await import('../src/management.mjs');
+  const { managementClient } = await import('../src/management.mjs');
   const f = await fixture(t);
+  const sendManagementCommand = managementClient(f.base);
   await assert.rejects(sendManagementCommand(f.base, token + '-wrong', 'fixture', 'start'), /HTTP 401/);
   assert.deepEqual(f.calls, []);
 });
 
 test('browser client rejects missing credentials before any request', async () => {
-  const { sendManagementCommand } = await import('../src/management.mjs');
+  const { managementClient } = await import('../src/management.mjs');
   let requests = 0;
   const fetchFixture = async () => { requests++; throw new Error('Must not fetch'); };
-  await assert.rejects(sendManagementCommand('http://127.0.0.1', '', 'fixture', 'start', fetchFixture), /token/);
-  await assert.rejects(sendManagementCommand('http://127.0.0.1', token, '../escape', 'start', fetchFixture), /Invalid/);
+  const sendManagementCommand = managementClient('http://127.0.0.1', fetchFixture);
+  await assert.rejects(sendManagementCommand('http://127.0.0.1', '', 'fixture', 'start'), /token/);
+  await assert.rejects(sendManagementCommand('http://127.0.0.1', token, '../escape', 'start'), /Invalid/);
   assert.equal(requests, 0);
+});
+
+test('management tokens go only to the configured origin and redirects stop', async () => {
+  const { managementClient } = await import('../src/management.mjs');
+  const calls = [];
+  const capture = async (url, opts) => {
+    calls.push({url, opts});
+    return {ok: true, json: async () => ({ok: true})};
+  };
+  const trusted = 'https://management.example.test';
+  const send = managementClient(trusted, capture);
+  await assert.rejects(send('https://other.example.test', token, 'fixture', 'start'), /Unapproved/);
+  await assert.rejects(managementClient('http://management.example.test', capture)(
+    'http://management.example.test', token, 'fixture', 'start'), /Invalid/);
+  assert.equal(calls.length, 0);
+  await send(trusted, token, 'fixture', 'start');
+  assert.equal(calls[0].url, trusted + '/start/fixture');
+  assert.equal(calls[0].opts.redirect, 'error');
+  assert.equal(calls[0].opts.credentials, 'omit');
 });
 
 test('browser source must not contain a telemetry secret', () => {
