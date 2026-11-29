@@ -11,7 +11,7 @@ list of exact dashboard HTTP(S) origins, never `*`. Only local Vite origins are
 allowed by default. Use TLS or a protected local tunnel for remote access.
 
 The dashboard accepts the token in a password field kept only in React memory;
-it sends `Authorization: Bearer ...` and reports rejected control requests.
+it sends `Authorization: Bearer ...` only to the build-time `VITE_FUSIONAL_MANAGE_ORIGIN` (default `http://127.0.0.1:8099`). Remote origins require HTTPS. Control requests reject redirects, omit cookies and report HTTP failures.
 Status and all start/stop operations require authentication. Service keys are
 restricted to own entries of the configured command map. The legacy shell
 commands below must be reviewed for the actual host before running anything.
